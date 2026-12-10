@@ -10,10 +10,13 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpHeaders;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.io.IOException;
+import java.util.Collections;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
@@ -62,6 +65,26 @@ class HttpLoggingFilterTest {
         assertEquals(200, savedLogg.getStatus());
         assertEquals(KallLogg.TYPE_REST, savedLogg.getType());
         assertEquals(KallLogg.RETNING_INN, savedLogg.getKallRetning());
+    }
+
+    @Test
+    void doFilterInternal_shouldMaskAuthorizationOnlyInKallLogg() throws ServletException, IOException {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/validerkontostreng");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        request.addHeader("aUtHoRiZaTiOn", "Bearer test-value-one");
+        request.addHeader("aUtHoRiZaTiOn", "Bearer test-value-two");
+        request.addHeader(HttpHeaders.ACCEPT, "application/json");
+
+        httpLoggingFilter.doFilterInternal(request, response, (forwardedRequest, forwardedResponse) -> {
+            var httpRequest = (jakarta.servlet.http.HttpServletRequest) forwardedRequest;
+            assertEquals(List.of("Bearer test-value-one", "Bearer test-value-two"),
+                    Collections.list(httpRequest.getHeaders(HttpHeaders.AUTHORIZATION)));
+        });
+
+        ArgumentCaptor<KallLogg> captor = ArgumentCaptor.forClass(KallLogg.class);
+        verify(kallLoggRepository).save(captor.capture());
+        assertEquals("GET /validerkontostreng\naUtHoRiZaTiOn: Bearer [MASKERT]\nAccept: application/json\n",
+                captor.getValue().getRequest());
     }
 
     @Test
