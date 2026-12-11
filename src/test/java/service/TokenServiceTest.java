@@ -5,12 +5,15 @@ import no.nav.oebs.api.service.TokenService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -35,7 +38,7 @@ class TokenServiceTest {
     }
 
     @Test
-    void genererToken_whenResponseIsOk_returnsAccessTokenAndSetsStatusOk() throws Exception {
+    void genererToken_sendsUrlEncodedFormAndReturnsAccessTokenOnSuccess() throws Exception {
         HttpServer server = startTokenServer(200, "{\"access_token\":\"token-123\"}");
         try {
             ReflectionTestUtils.setField(tokenService, "mainManagerUrlToken", tokenUrl(server));
@@ -80,8 +83,23 @@ class TokenServiceTest {
     }
 
     private static HttpServer startTokenServer(int statusCode, String responseBody) throws IOException {
-        HttpServer server = HttpServer.create(new InetSocketAddress(0), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
         server.createContext("/token", exchange -> {
+            String contentType = exchange.getRequestHeaders().getFirst(HttpHeaders.CONTENT_TYPE);
+            if (contentType == null
+                    || !MediaType.APPLICATION_FORM_URLENCODED.equalsTypeAndSubtype(MediaType.parseMediaType(contentType))) {
+                exchange.sendResponseHeaders(415, -1);
+                exchange.close();
+                return;
+            }
+
+            String form = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (Arrays.stream(form.split("&")).noneMatch("grant_type=password"::equals)) {
+                exchange.sendResponseHeaders(400, -1);
+                exchange.close();
+                return;
+            }
+
             byte[] response = responseBody.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(statusCode, response.length);
             try (OutputStream outputStream = exchange.getResponseBody()) {

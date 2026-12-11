@@ -45,7 +45,8 @@ public class TokenService {
 
         String url = mainManagerUrlToken;
 
-        ResponseEntity<String> responseEntity = restTemplate.postForEntity(url, requestBody, String.class);
+        HttpEntity<MultiValueMap<String, String>> request = new HttpEntity<>(requestBody, headers);
+        ResponseEntity<String> responseEntity = restTemplate.postForEntity(url, request, String.class);
 
         if (responseEntity.getStatusCode().equals(HttpStatus.OK)) {
             String jsonText = responseEntity.getBody();
@@ -61,4 +62,3 @@ public class TokenService {
         }
     }
 }
-
